@@ -77,6 +77,63 @@ Buka browser: **http://localhost/SIMR/public**
 
 ## 4. Panduan Penggunaan per Role
 
+---
+### **Gambaran Aktivitas & Flow Proses Tiap Role**
+
+#### **Admin**
+- Login ke dashboard admin
+- Menambah/mengedit/nonaktifkan user
+- Menambah/mengedit unit kerja
+- Menambah/mengedit kategori risiko dan threshold
+- Melihat log aktivitas seluruh sistem
+- Tidak membuat/mengelola risiko secara langsung
+
+**Flow:**
+1. Login → Dashboard
+2. Kelola data master (user, unit, kategori, threshold)
+3. Pantau log aktivitas
+
+#### **Unit Kerja**
+- Login ke dashboard unit
+- Membuat risiko baru (draft)
+- Mengedit/ajukan risiko draft
+- Melakukan penilaian inherent pada risiko
+- Melihat detail risiko dan status
+- Menambah mitigasi (setelah risiko disetujui)
+- Update progres mitigasi
+- Menambah pemantauan
+
+**Flow:**
+1. Login → Dashboard
+2. Tambah risiko → Simpan draft/ajukan
+3. (Setelah disetujui) → Tambah mitigasi & pemantauan
+4. Update progres mitigasi
+
+#### **Pengelola**
+- Login ke dashboard pengelola
+- Melihat risiko yang diajukan unit
+- Review risiko: setujui/tolak (beri alasan jika tolak)
+- Generate laporan dan export PDF
+- Pantau early warning risiko tinggi
+
+**Flow:**
+1. Login → Dashboard
+2. Review risiko diajukan → Setujui/Tolak
+3. Generate laporan & pantau EWS
+
+#### **Pimpinan**
+- Login ke dashboard pimpinan
+- Melihat seluruh risiko (read-only)
+- Menyetujui risiko yang sudah direview pengelola
+- Melihat laporan dan early warning
+
+**Flow:**
+1. Login → Dashboard
+2. Lihat risiko & laporan
+3. Setujui risiko yang sudah direview
+
+---
+
 ### 4.1 Admin
 1. **Login** → Dashboard menampilkan statistik keseluruhan
 2. **Kelola Pengguna** → Menu Admin > Pengguna → Tambah/Edit/Nonaktifkan user
