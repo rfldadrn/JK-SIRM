@@ -18,6 +18,9 @@
                         <option value="per_kategori">Laporan Per Kategori</option>
                         <option value="tren_risiko">Tren Risiko</option>
                         <option value="kinerja_mitigasi">Kinerja Mitigasi</option>
+                        <option value="risk_register_per_unit">Laporan Risk Register (Per Unit)</option>
+                        <option value="profil_risiko_universitas">Laporan Profil Risiko Universitas (Gabungan)</option>
+                        <option value="risk_heatmap">Laporan Visualisasi Peta Risiko (Risk Heatmap)</option>
                         <option value="custom">Custom</option>
                     </select>
                 </div>

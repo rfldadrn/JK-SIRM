@@ -1,8 +1,12 @@
 <?php require_once '../app/views/layouts/header.php'; ?>
 
+<?php
+$template = $report_template ?? null;
+?>
+
 <div class="flex items-center justify-between mb-4">
     <div>
-        <p class="text-sm text-gray-500">Jenis: <span class="font-medium capitalize"><?= str_replace('_',' ',$laporan['jenis']) ?></span></p>
+        <p class="text-sm text-gray-500">Jenis: <span class="font-medium"><?= htmlspecialchars($jenis_text ?? str_replace('_',' ',$laporan['jenis'])) ?></span></p>
         <p class="text-sm text-gray-500">Periode: <?= $laporan['periode_awal'] ?> s/d <?= $laporan['periode_akhir'] ?></p>
     </div>
     <a href="<?= BASE_URL ?>/laporan/export-pdf/<?= $laporan['id'] ?>" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm">Export PDF</a>
@@ -54,6 +58,40 @@
     </div>
     <?php else: ?>
     <p class="text-center text-gray-500 py-8">Tidak ada data untuk periode ini.</p>
+    <?php endif; ?>
+
+    <?php if ($template === 'risk_heatmap' && !empty($reportData['heatmap_matrix'])): ?>
+    <div class="mt-8 border-t pt-5">
+        <h4 class="text-sm font-semibold mb-3">Peta Risiko (Risk Heatmap)</h4>
+        <div class="overflow-x-auto">
+            <table class="w-full max-w-3xl text-sm border mx-auto">
+                <thead>
+                    <tr>
+                        <th class="border px-3 py-2 text-xs" rowspan="2">Dampak \ Kemungkinan</th>
+                        <th class="border px-3 py-2 text-xs text-center" colspan="5">Kemungkinan</th>
+                    </tr>
+                    <tr>
+                        <?php for ($k = 1; $k <= 5; $k++): ?>
+                        <th class="border px-3 py-2 text-xs text-center"><?= $k ?></th>
+                        <?php endfor; ?>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php for ($d = 5; $d >= 1; $d--): ?>
+                    <tr>
+                        <th class="border px-3 py-2 text-xs text-center"><?= $d ?></th>
+                        <?php for ($k = 1; $k <= 5; $k++): ?>
+                        <?php $count = (int)($reportData['heatmap_matrix'][$d][$k] ?? 0); ?>
+                        <td class="border px-3 py-2 text-center font-semibold text-xs" style="background-color: <?= RiskMatrix::getColor($k, $d) ?>">
+                            <?= $count ?>
+                        </td>
+                        <?php endfor; ?>
+                    </tr>
+                    <?php endfor; ?>
+                </tbody>
+            </table>
+        </div>
+    </div>
     <?php endif; ?>
 
     <div class="mt-6 pt-4 border-t text-center text-xs text-gray-500">

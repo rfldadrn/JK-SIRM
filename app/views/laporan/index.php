@@ -1,5 +1,32 @@
 <?php require_once '../app/views/layouts/header.php'; ?>
 
+<?php
+function getJenisLaporanText(array $laporan): string {
+    $labels = [
+        'ringkasan_eksekutif'       => 'Ringkasan Eksekutif',
+        'per_unit'                  => 'Laporan Per Unit Kerja',
+        'per_kategori'              => 'Laporan Per Kategori',
+        'tren_risiko'               => 'Tren Risiko',
+        'kinerja_mitigasi'          => 'Kinerja Mitigasi',
+        'custom'                    => 'Laporan Custom',
+        'risk_register_per_unit'    => 'Laporan Risk Register (Per Unit)',
+        'profil_risiko_universitas' => 'Laporan Profil Risiko Universitas (Gabungan)',
+        'risk_heatmap'              => 'Laporan Visualisasi Peta Risiko (Risk Heatmap)',
+    ];
+
+    $template = null;
+    if (!empty($laporan['parameter'])) {
+        $parameter = json_decode((string)$laporan['parameter'], true);
+        if (is_array($parameter) && !empty($parameter['report_template'])) {
+            $template = (string)$parameter['report_template'];
+        }
+    }
+
+    $jenis = $template ?: (string)$laporan['jenis'];
+    return $labels[$jenis] ?? ucwords(str_replace('_', ' ', $jenis));
+}
+?>
+
 <div class="flex items-center justify-between mb-4">
     <p class="text-sm text-gray-500">Total: <?= count($laporans) ?> laporan</p>
     <?php if (in_array(Auth::role(), ['admin','pengelola'])): ?>
@@ -24,7 +51,7 @@
                 <?php foreach ($laporans as $l): ?>
                 <tr class="hover:bg-gray-50">
                     <td class="px-4 py-3 font-medium"><?= htmlspecialchars($l['judul']) ?></td>
-                    <td class="px-4 py-3 text-xs capitalize hidden md:table-cell"><?= str_replace('_',' ',$l['jenis']) ?></td>
+                    <td class="px-4 py-3 text-xs hidden md:table-cell"><?= htmlspecialchars(getJenisLaporanText($l)) ?></td>
                     <td class="px-4 py-3 text-xs hidden lg:table-cell"><?= $l['periode_awal'] ?> s/d <?= $l['periode_akhir'] ?></td>
                     <td class="px-4 py-3 text-xs hidden lg:table-cell"><?= htmlspecialchars($l['nama_unit'] ?? 'Semua') ?></td>
                     <td class="px-4 py-3 text-xs hidden md:table-cell"><?= $l['created_at'] ?></td>

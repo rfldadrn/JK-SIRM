@@ -1,6 +1,23 @@
 <?php
 class LaporanController extends Controller {
     private Laporan $model;
+    private const REPORT_LABELS = [
+        'ringkasan_eksekutif'       => 'Ringkasan Eksekutif',
+        'per_unit'                  => 'Laporan Per Unit Kerja',
+        'per_kategori'              => 'Laporan Per Kategori',
+        'tren_risiko'               => 'Tren Risiko',
+        'kinerja_mitigasi'          => 'Kinerja Mitigasi',
+        'custom'                    => 'Laporan Custom',
+        'risk_register_per_unit'    => 'Laporan Risk Register (Per Unit)',
+        'profil_risiko_universitas' => 'Laporan Profil Risiko Universitas (Gabungan)',
+        'risk_heatmap'              => 'Laporan Visualisasi Peta Risiko (Risk Heatmap)',
+    ];
+
+    private const STORAGE_JENIS_MAP = [
+        'risk_register_per_unit'    => 'per_unit',
+        'profil_risiko_universitas' => 'ringkasan_eksekutif',
+        'risk_heatmap'              => 'custom',
+    ];
 
     public function __construct() {
         Auth::requireLogin();
@@ -33,11 +50,18 @@ class LaporanController extends Controller {
     public function generate(): void {
         Helper::verifyCsrf();
 
-        $jenis       = $this->post('jenis_laporan');
+        $requestedJenis = (string)$this->post('jenis_laporan');
+        $jenis          = self::STORAGE_JENIS_MAP[$requestedJenis] ?? $requestedJenis;
         $periodeAwal = $this->post('periode_awal');
         $periodeAkhir= $this->post('periode_akhir');
         $unitId      = $this->post('unit_kerja_id') ? (int)$this->post('unit_kerja_id') : null;
-        $judul       = $this->post('judul', 'Laporan ' . ucfirst(str_replace('_', ' ', $jenis)));
+        $defaultJudul = 'Laporan ' . ($this->getJenisLabel($requestedJenis) ?: ucfirst(str_replace('_', ' ', $requestedJenis)));
+        $judul        = $this->post('judul', $defaultJudul);
+
+        $parameter = $_POST;
+        if (isset(self::STORAGE_JENIS_MAP[$requestedJenis])) {
+            $parameter['report_template'] = $requestedJenis;
+        }
 
         $id = $this->model->insert([
             'judul'         => Helper::sanitize($judul),
@@ -45,7 +69,7 @@ class LaporanController extends Controller {
             'periode_awal'  => $periodeAwal,
             'periode_akhir' => $periodeAkhir,
             'unit_kerja_id' => $unitId,
-            'parameter'     => json_encode($_POST),
+            'parameter'     => json_encode($parameter),
             'dibuat_oleh'   => Auth::id(),
         ]);
 
@@ -59,12 +83,15 @@ class LaporanController extends Controller {
 
         $db = Database::getInstance()->getConnection();
         $reportData = $this->getReportData($laporan, $db);
+        $template = $this->extractReportTemplate($laporan);
 
         $this->view('laporan.preview', [
             'title'      => 'Preview Laporan',
             'laporan'    => $laporan,
             'data'       => $reportData['risiko'] ?? [],
             'reportData' => $reportData,
+            'jenis_text' => $this->getJenisLabel($template ?: $laporan['jenis']),
+            'report_template' => $template,
             'unread_notif' => Notif::countUnread(Auth::id()),
             'latest_notif' => Notif::getLatest(Auth::id()),
         ]);
@@ -144,11 +171,23 @@ class LaporanController extends Controller {
         $data['per_level'] = [];
         $data['per_kategori'] = [];
         $data['per_status'] = [];
+        $data['heatmap_matrix'] = [];
+        for ($d = 1; $d <= 5; $d++) {
+            for ($k = 1; $k <= 5; $k++) {
+                $data['heatmap_matrix'][$d][$k] = 0;
+            }
+        }
         foreach ($data['risiko'] as $r) {
             $level = $r['level_risiko'] ?? 'belum_dinilai';
             $data['per_level'][$level] = ($data['per_level'][$level] ?? 0) + 1;
             $data['per_kategori'][$r['nama_kategori']] = ($data['per_kategori'][$r['nama_kategori']] ?? 0) + 1;
             $data['per_status'][$r['status']] = ($data['per_status'][$r['status']] ?? 0) + 1;
+
+            $kemungkinan = isset($r['kemungkinan']) ? (int)$r['kemungkinan'] : 0;
+            $dampak      = isset($r['dampak']) ? (int)$r['dampak'] : 0;
+            if ($kemungkinan >= 1 && $kemungkinan <= 5 && $dampak >= 1 && $dampak <= 5) {
+                $data['heatmap_matrix'][$dampak][$kemungkinan]++;
+            }
         }
 
         // Mitigasi summary
@@ -162,15 +201,8 @@ class LaporanController extends Controller {
     }
 
     private function generatePdfHtml(array $laporan, array $data, string $unitName): string {
-        $jenisLabel = [
-            'ringkasan_eksekutif' => 'Ringkasan Eksekutif',
-            'per_unit'            => 'Laporan Per Unit Kerja',
-            'per_kategori'        => 'Laporan Per Kategori',
-            'tren_risiko'         => 'Tren Risiko',
-            'kinerja_mitigasi'    => 'Kinerja Mitigasi',
-            'custom'              => 'Laporan Custom',
-        ];
-        $jenisText = $jenisLabel[$laporan['jenis']] ?? $laporan['jenis'];
+        $template = $this->extractReportTemplate($laporan);
+        $jenisText = $this->getJenisLabel($template ?: $laporan['jenis']);
 
         $html = '<!DOCTYPE html><html><head><meta charset="UTF-8">
         <style>
@@ -240,6 +272,25 @@ class LaporanController extends Controller {
             $html .= '</table></div>';
         }
 
+        if (($template ?: $laporan['jenis']) === 'risk_heatmap' && !empty($data['heatmap_matrix'])) {
+            $html .= '<div class="section"><h3>Peta Risiko (Risk Heatmap)</h3>';
+            $html .= '<table><tr><th rowspan="2">Dampak \\ Kemungkinan</th><th colspan="5">Kemungkinan</th></tr><tr>';
+            for ($k = 1; $k <= 5; $k++) {
+                $html .= '<th>' . $k . '</th>';
+            }
+            $html .= '</tr>';
+            for ($d = 5; $d >= 1; $d--) {
+                $html .= '<tr><th>' . $d . '</th>';
+                for ($k = 1; $k <= 5; $k++) {
+                    $count = $data['heatmap_matrix'][$d][$k] ?? 0;
+                    $color = RiskMatrix::getColor($k, $d);
+                    $html .= '<td style="background-color:' . $color . ';text-align:center;font-weight:bold;">' . $count . '</td>';
+                }
+                $html .= '</tr>';
+            }
+            $html .= '</table></div>';
+        }
+
         // Detail table
         $html .= '<div class="section"><h3>Daftar Risiko</h3>';
         $html .= '<table><tr><th>No</th><th>Kode</th><th>Judul</th><th>Unit</th><th>Kategori</th><th>Skor</th><th>Level</th><th>Status</th></tr>';
@@ -278,5 +329,22 @@ class LaporanController extends Controller {
 
         $html .= '</body></html>';
         return $html;
+    }
+
+    private function extractReportTemplate(array $laporan): ?string {
+        if (empty($laporan['parameter'])) {
+            return null;
+        }
+
+        $parameter = json_decode((string)$laporan['parameter'], true);
+        if (!is_array($parameter) || empty($parameter['report_template'])) {
+            return null;
+        }
+
+        return (string)$parameter['report_template'];
+    }
+
+    private function getJenisLabel(string $jenis): string {
+        return self::REPORT_LABELS[$jenis] ?? ucwords(str_replace('_', ' ', $jenis));
     }
 }
