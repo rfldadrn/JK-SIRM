@@ -2,6 +2,9 @@
 
 <?php
 $template = $report_template ?? null;
+$logoUrl = $letterhead['logo_web_path'] ?? '';
+$logoPath = $letterhead['logo_fs_path'] ?? '';
+$hasLogo = $logoPath && is_file($logoPath);
 ?>
 
 <div class="flex items-center justify-between mb-4">
@@ -13,12 +16,25 @@ $template = $report_template ?? null;
 </div>
 
 <div class="bg-white rounded-xl shadow-sm p-6">
-    <div class="text-center mb-6 border-b pb-4">
-        <h2 class="text-lg font-bold">UNIVERSITAS NEGERI PADANG</h2>
-        <p class="text-sm text-gray-600">Sistem Informasi Manajemen Risiko</p>
-        <hr class="mt-2 border-t-2 border-gray-800">
-        <h3 class="text-base font-bold mt-3"><?= htmlspecialchars($laporan['judul']) ?></h3>
-        <p class="text-xs text-gray-500">Dibuat: <?= $laporan['created_at'] ?> | Oleh: <?= htmlspecialchars($laporan['nama_pembuat'] ?? '-') ?></p>
+    <div class="mb-6 border-b-4 border-double border-gray-800 pb-4">
+        <div class="grid grid-cols-[88px_1fr_88px] items-center gap-2">
+            <div class="flex justify-start">
+                <?php if ($hasLogo): ?>
+                <img src="<?= htmlspecialchars($logoUrl) ?>" alt="Logo Instansi" class="h-20 w-20 object-contain">
+                <?php else: ?>
+                <div class="h-20 w-20 border border-dashed border-gray-400 text-gray-500 text-[10px] flex items-center justify-center">LOGO</div>
+                <?php endif; ?>
+            </div>
+            <div class="text-center">
+                <h2 class="text-lg font-bold leading-tight"><?= htmlspecialchars($letterhead['institution'] ?? 'UNIVERSITAS NEGERI PADANG') ?></h2>
+                <p class="text-sm font-semibold text-gray-700 leading-tight"><?= htmlspecialchars($letterhead['unit'] ?? 'SISTEM INFORMASI MANAJEMEN RISIKO') ?></p>
+                <p class="text-xs text-gray-600 leading-tight"><?= htmlspecialchars($letterhead['system'] ?? 'SIMR') ?></p>
+                <p class="text-xs text-gray-500 leading-tight mt-1"><?= htmlspecialchars($letterhead['address'] ?? 'Jl. Prof. Dr. Hamka, Air Tawar, Kota Padang, Sumatera Barat') ?></p>
+            </div>
+            <div></div>
+        </div>
+        <h3 class="text-base font-bold mt-4 text-center"><?= htmlspecialchars($laporan['judul']) ?></h3>
+        <p class="text-xs text-gray-500 text-center mt-1">Dibuat: <?= $laporan['created_at'] ?> | Oleh: <?= htmlspecialchars($laporan['nama_pembuat'] ?? '-') ?></p>
     </div>
 
     <?php if (!empty($data)): ?>
@@ -94,7 +110,18 @@ $template = $report_template ?? null;
     </div>
     <?php endif; ?>
 
-    <div class="mt-6 pt-4 border-t text-center text-xs text-gray-500">
+    <div class="mt-8 pt-4 border-t">
+        <div class="flex justify-end">
+            <div class="w-full max-w-xs text-center text-sm">
+                <p class="text-xs text-gray-600">Padang, <?= date('d/m/Y') ?></p>
+                <p class="text-xs text-gray-600 mb-16">Penanggung Jawab Laporan</p>
+                <p class="font-semibold underline"><?= htmlspecialchars($signatory['name'] ?? '........................................') ?></p>
+                <p class="text-xs text-gray-600 mt-1"><?= htmlspecialchars($signatory['title'] ?? 'Penanggung Jawab') ?></p>
+            </div>
+        </div>
+    </div>
+
+    <div class="mt-5 pt-4 border-t text-center text-xs text-gray-500">
         <p>Sistem Informasi Manajemen Risiko - Universitas Negeri Padang</p>
         <p>Dicetak pada: <?= date('d/m/Y H:i') ?></p>
     </div>

@@ -84,6 +84,8 @@ class LaporanController extends Controller {
         $db = Database::getInstance()->getConnection();
         $reportData = $this->getReportData($laporan, $db);
         $template = $this->extractReportTemplate($laporan);
+        $letterhead = $this->getLetterheadData();
+        $signatory = $this->getSignatory($laporan);
 
         $this->view('laporan.preview', [
             'title'      => 'Preview Laporan',
@@ -92,6 +94,8 @@ class LaporanController extends Controller {
             'reportData' => $reportData,
             'jenis_text' => $this->getJenisLabel($template ?: $laporan['jenis']),
             'report_template' => $template,
+            'letterhead' => $letterhead,
+            'signatory' => $signatory,
             'unread_notif' => Notif::countUnread(Auth::id()),
             'latest_notif' => Notif::getLatest(Auth::id()),
         ]);
@@ -111,8 +115,12 @@ class LaporanController extends Controller {
             $unitName = $unit ? $unit['nama_unit'] : '';
         }
 
+        $letterhead = $this->getLetterheadData();
+        $signatory = $this->getSignatory($laporan);
+        $logoDataUri = $this->buildLogoDataUri((string)$letterhead['logo_fs_path']);
+
         // Generate PDF HTML
-        $html = $this->generatePdfHtml($laporan, $data, $unitName);
+        $html = $this->generatePdfHtml($laporan, $data, $unitName, $letterhead, $signatory, $logoDataUri);
 
         // Use Dompdf
         $dompdfPath = __DIR__ . '/../../vendor/autoload.php';
@@ -200,48 +208,84 @@ class LaporanController extends Controller {
         return $data;
     }
 
-    private function generatePdfHtml(array $laporan, array $data, string $unitName): string {
+    private function generatePdfHtml(
+        array $laporan,
+        array $data,
+        string $unitName,
+        array $letterhead,
+        array $signatory,
+        ?string $logoDataUri
+    ): string {
         $template = $this->extractReportTemplate($laporan);
         $jenisText = $this->getJenisLabel($template ?: $laporan['jenis']);
 
         $html = '<!DOCTYPE html><html><head><meta charset="UTF-8">
         <style>
-            body { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 11px; color: #333; margin: 0; padding: 20px; }
-            .header { text-align: center; border-bottom: 3px double #1a365d; padding-bottom: 15px; margin-bottom: 20px; }
-            .header img { height: 60px; }
-            .header h1 { font-size: 16px; margin: 5px 0; color: #1a365d; }
-            .header h2 { font-size: 14px; margin: 3px 0; color: #2d3748; font-weight: normal; }
-            .header p { font-size: 10px; color: #718096; margin: 2px 0; }
+            body { font-family: "Helvetica Neue", Arial, sans-serif; font-size: 11px; color: #333; margin: 0; }
+            .container { padding: 20px; }
+            .kop { border-bottom: 3px double #0f172a; padding-bottom: 10px; margin-bottom: 18px; }
+            .kop-table { width: 100%; border-collapse: collapse; }
+            .kop-table td { border: none; vertical-align: middle; padding: 0; }
+            .kop-logo-cell { width: 90px; text-align: left; }
+            .kop-logo { width: 74px; height: 74px; object-fit: contain; }
+            .kop-logo-placeholder { width: 74px; height: 74px; border: 1px dashed #94a3b8; color: #64748b; font-size: 9px; text-align: center; line-height: 74px; }
+            .kop-text { text-align: center; }
+            .kop-instansi { font-size: 18px; font-weight: bold; color: #0f172a; margin: 0; }
+            .kop-unit { font-size: 14px; font-weight: bold; color: #0f172a; margin: 2px 0 0; }
+            .kop-sistem { font-size: 12px; color: #334155; margin: 2px 0; }
+            .kop-alamat { font-size: 10px; color: #475569; margin: 0; }
+            .judul-laporan { text-align: center; margin: 14px 0 10px; }
+            .judul-laporan h2 { font-size: 14px; margin: 0; color: #0f172a; }
+            .judul-laporan p { margin: 4px 0 0; color: #64748b; font-size: 10px; }
             .section { margin-bottom: 15px; }
-            .section h3 { font-size: 13px; color: #1a365d; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; }
+            .section h3 { font-size: 13px; color: #1e3a8a; border-bottom: 1px solid #e2e8f0; padding-bottom: 5px; }
             table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-            th { background-color: #1a365d; color: white; padding: 6px 8px; text-align: left; font-size: 10px; }
+            th { background-color: #1e3a8a; color: white; padding: 6px 8px; text-align: left; font-size: 10px; }
             td { padding: 5px 8px; border-bottom: 1px solid #e2e8f0; font-size: 10px; }
-            tr:nth-child(even) { background-color: #f7fafc; }
+            tr:nth-child(even) { background-color: #f8fafc; }
             .badge { padding: 2px 8px; border-radius: 10px; color: white; font-size: 9px; font-weight: bold; display: inline-block; }
-            .summary-grid { display: flex; gap: 10px; margin-bottom: 15px; }
-            .summary-card { flex: 1; padding: 10px; background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 5px; text-align: center; }
-            .summary-card .number { font-size: 20px; font-weight: bold; color: #1a365d; }
-            .summary-card .label { font-size: 9px; color: #718096; }
-            .footer { text-align: center; border-top: 1px solid #e2e8f0; padding-top: 10px; margin-top: 30px; font-size: 9px; color: #a0aec0; }
+            .footer { text-align: center; border-top: 1px solid #e2e8f0; padding-top: 10px; margin-top: 30px; font-size: 9px; color: #94a3b8; }
             .info-table { width: auto; }
             .info-table td { border: none; padding: 3px 10px 3px 0; }
             .info-table td:first-child { font-weight: bold; color: #4a5568; }
+            .signature-wrap { margin-top: 22px; width: 100%; }
+            .signature-box { width: 280px; margin-left: auto; text-align: center; page-break-inside: avoid; }
+            .signature-location { font-size: 10px; margin-bottom: 2px; color: #334155; }
+            .signature-role { font-size: 10px; margin-bottom: 50px; color: #334155; }
+            .signature-name { font-size: 11px; font-weight: bold; text-decoration: underline; color: #0f172a; }
+            .signature-title { font-size: 10px; margin-top: 2px; color: #475569; }
             @page { margin: 20mm 15mm; }
-        </style></head><body>';
+        </style></head><body><div class="container">';
 
-        // Header
-        $html .= '<div class="header">';
-        $html .= '<h1>UNIVERSITAS NEGERI PADANG</h1>';
-        $html .= '<h2>Sistem Informasi Manajemen Risiko (SIMR)</h2>';
-        $html .= '<h2 style="font-weight:bold;margin-top:10px;">' . htmlspecialchars($laporan['judul']) . '</h2>';
-        $html .= '<p>Jenis: ' . $jenisText . '</p>';
+        // Header / Kop Surat
+        $html .= '<div class="kop"><table class="kop-table"><tr>';
+        $html .= '<td class="kop-logo-cell">';
+        if ($logoDataUri) {
+            $html .= '<img class="kop-logo" src="' . $logoDataUri . '" alt="Logo Instansi">';
+        } else {
+            $html .= '<div class="kop-logo-placeholder">LOGO</div>';
+        }
+        $html .= '</td>';
+        $html .= '<td class="kop-text">';
+        $html .= '<p class="kop-instansi">' . htmlspecialchars((string)$letterhead['institution']) . '</p>';
+        $html .= '<p class="kop-unit">' . htmlspecialchars((string)$letterhead['unit']) . '</p>';
+        $html .= '<p class="kop-sistem">' . htmlspecialchars((string)$letterhead['system']) . '</p>';
+        $html .= '<p class="kop-alamat">' . htmlspecialchars((string)$letterhead['address']) . '</p>';
+        $html .= '</td>';
+        $html .= '<td style="width:90px;"></td>';
+        $html .= '</tr></table></div>';
+
+        $html .= '<div class="judul-laporan">';
+        $html .= '<h2>' . htmlspecialchars($laporan['judul']) . '</h2>';
+        $html .= '<p>Jenis: ' . htmlspecialchars($jenisText) . '</p>';
         $html .= '</div>';
 
         // Info
         $html .= '<div class="section"><table class="info-table">';
         $html .= '<tr><td>Periode</td><td>: ' . Helper::formatTanggal($laporan['periode_awal']) . ' s/d ' . Helper::formatTanggal($laporan['periode_akhir']) . '</td></tr>';
-        if ($unitName) $html .= '<tr><td>Unit Kerja</td><td>: ' . htmlspecialchars($unitName) . '</td></tr>';
+        if ($unitName) {
+            $html .= '<tr><td>Unit Kerja</td><td>: ' . htmlspecialchars($unitName) . '</td></tr>';
+        }
         $html .= '<tr><td>Tanggal Cetak</td><td>: ' . Helper::formatTanggal(date('Y-m-d')) . '</td></tr>';
         $html .= '</table></div>';
 
@@ -321,14 +365,77 @@ class LaporanController extends Controller {
             $html .= '</table></div>';
         }
 
+        // Signature
+        $html .= '<div class="signature-wrap"><div class="signature-box">';
+        $html .= '<div class="signature-location">Padang, ' . Helper::formatTanggal(date('Y-m-d')) . '</div>';
+        $html .= '<div class="signature-role">Penanggung Jawab Laporan</div>';
+        $html .= '<div class="signature-name">' . htmlspecialchars((string)$signatory['name']) . '</div>';
+        $html .= '<div class="signature-title">' . htmlspecialchars((string)$signatory['title']) . '</div>';
+        $html .= '</div></div>';
+
         // Footer
         $html .= '<div class="footer">';
         $html .= '<p>Dokumen ini dicetak secara otomatis oleh SIMR UNP pada ' . date('d/m/Y H:i:s') . '</p>';
-        $html .= '<p>Universitas Negeri Padang &bull; Jl. Prof. Dr. Hamka, Air Tawar, Padang</p>';
         $html .= '</div>';
 
-        $html .= '</body></html>';
+        $html .= '</div></body></html>';
         return $html;
+    }
+
+    private function getLetterheadData(): array {
+        $logoWebPath = '/assets/img/logo-unp.png';
+        return [
+            'institution' => 'UNIVERSITAS NEGERI PADANG',
+            'unit' => 'SISTEM INFORMASI MANAJEMEN RISIKO',
+            'system' => 'SIMR',
+            'address' => 'Jl. Prof. Dr. Hamka, Air Tawar, Kota Padang, Sumatera Barat',
+            'logo_web_path' => BASE_URL . $logoWebPath,
+            'logo_fs_path' => dirname(__DIR__, 2) . '/public' . $logoWebPath,
+        ];
+    }
+
+    private function getSignatory(array $laporan): array {
+        $name = trim((string)($laporan['nama_pembuat'] ?? ''));
+        $name = $name !== '' ? $name : '........................................';
+
+        $title = trim((string)($laporan['jabatan_pembuat'] ?? ''));
+        if ($title === '') {
+            $title = $this->getRoleLabel((string)($laporan['role_pembuat'] ?? ''));
+        }
+
+        return [
+            'name' => $name,
+            'title' => $title,
+        ];
+    }
+
+    private function getRoleLabel(string $role): string {
+        $labels = [
+            'admin' => 'Administrator SIMR',
+            'unit_kerja' => 'Perwakilan Unit Kerja',
+            'pengelola' => 'Pengelola Risiko',
+            'pimpinan' => 'Pimpinan',
+        ];
+
+        return $labels[$role] ?? 'Penanggung Jawab';
+    }
+
+    private function buildLogoDataUri(string $logoPath): ?string {
+        if (!is_file($logoPath) || !is_readable($logoPath)) {
+            return null;
+        }
+
+        $mime = mime_content_type($logoPath);
+        if (!is_string($mime) || strpos($mime, 'image/') !== 0) {
+            return null;
+        }
+
+        $raw = file_get_contents($logoPath);
+        if ($raw === false) {
+            return null;
+        }
+
+        return 'data:' . $mime . ';base64,' . base64_encode($raw);
     }
 
     private function extractReportTemplate(array $laporan): ?string {

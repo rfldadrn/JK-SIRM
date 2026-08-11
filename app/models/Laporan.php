@@ -5,7 +5,7 @@ class Laporan extends Model {
     public function getAll(int $page = 1): array {
         $offset = ($page - 1) * PER_PAGE;
         $data = $this->query(
-            "SELECT l.*, u.nama as nama_pembuat, uk.nama_unit
+            "SELECT l.*, u.nama as nama_pembuat, u.role as role_pembuat, u.jabatan as jabatan_pembuat, uk.nama_unit
              FROM laporan l
              JOIN users u ON l.dibuat_oleh = u.id
              LEFT JOIN unit_kerja uk ON l.unit_kerja_id = uk.id
@@ -18,7 +18,7 @@ class Laporan extends Model {
 
     public function getById(int $id): ?array {
         $data = $this->query(
-            "SELECT l.*, u.nama as nama_pembuat, uk.nama_unit
+            "SELECT l.*, u.nama as nama_pembuat, u.role as role_pembuat, u.jabatan as jabatan_pembuat, uk.nama_unit
              FROM laporan l
              JOIN users u ON l.dibuat_oleh = u.id
              LEFT JOIN unit_kerja uk ON l.unit_kerja_id = uk.id
